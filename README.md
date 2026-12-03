@@ -19,4 +19,4 @@
 
 ## Контакты
 
-Telegram: [указать]
+Telegram: [@dmitry2593](https://t.me/dmitry2593)
