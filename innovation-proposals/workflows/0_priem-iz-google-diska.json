@@ -1,0 +1,139 @@
+{
+  "name": "Приём обращений из Google Диска",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "088adf06-8372-449b-9ad9-d8253f4923cd",
+      "name": "Каждый день в 9:00"
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "returnAll": true,
+        "filter": {
+          "folderId": {
+            "__rl": true,
+            "value": "YOUR_INBOX_FOLDER_ID",
+            "mode": "id"
+          },
+          "whatToSearch": "folders"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        224,
+        0
+      ],
+      "id": "03cf0e8b-31d8-4235-82a3-5a0312c66574",
+      "name": "Папки во «Входящих»",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "name": "Google Drive"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "YOUR_CHECK_WORKFLOW_ID",
+          "mode": "list",
+          "cachedResultName": "Проверка предложения по чек-листу"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "folder_id": "={{ $json.id }}",
+            "folder_name": "={{ $json.name }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "folder_id",
+              "displayName": "folder_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "folder_name",
+              "displayName": "folder_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "d32d18f7-5939-4f90-a069-e741bac766a1",
+      "name": "Проверить каждое обращение",
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Каждый день в 9:00": {
+      "main": [
+        [
+          {
+            "node": "Папки во «Входящих»",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Папки во «Входящих»": {
+      "main": [
+        [
+          {
+            "node": "Проверить каждое обращение",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {},
+  "nodeGroups": [],
+  "tags": []
+}

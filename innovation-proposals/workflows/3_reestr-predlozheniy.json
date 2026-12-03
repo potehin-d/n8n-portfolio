@@ -1,0 +1,1084 @@
+{
+  "name": "Реестр предложений",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Поступившее предложение",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Компания",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Наименование проекта",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Кому направлено",
+              "fieldType": "checkbox",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Энергетики"
+                  },
+                  {
+                    "option": "Инфраструктура"
+                  },
+                  {
+                    "option": "Связь"
+                  },
+                  {
+                    "option": "Моторовагонное депо"
+                  },
+                  {
+                    "option": "Путевая инфраструктура"
+                  },
+                  {
+                    "option": "Искусственные сооружения"
+                  },
+                  {
+                    "option": "Снабжение"
+                  },
+                  {
+                    "option": "Обслуживание зданий"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Срок ответа",
+              "fieldType": "date",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        32,
+        0
+      ],
+      "id": "a25ffa5d-515f-4677-8d7f-1f7c6f493aa6",
+      "name": "Новое предложение (форма)",
+      "webhookId": "23f75b67-17e9-4953-9996-95b0e69f9eae"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "Реестр предложений"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Company": "={{ $json[\"Компания\"] }}",
+            "Product": "={{ $json[\"Наименование проекта\"] }}",
+            "fz_list": "={{ $json[\"Кому направлено\"].join(\", \") }}",
+            "deadline": "={{ $json[\"Срок ответа\"] }}",
+            "status": "на рассмотрении"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Product",
+              "displayName": "Product",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "fz_list",
+              "displayName": "fz_list",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "deadline",
+              "displayName": "deadline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        256,
+        0
+      ],
+      "id": "58f8acfc-aec9-4c81-8569-27570ba90bd8",
+      "name": "Добавить в реестр"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "={{ $json.fz_list }}\n\nВ срок до {{ DateTime.fromISO($json.deadline).toFormat('dd.MM.yyyy') }} рассмотреть предложение «{{ $json.Product }}» (№ {{ $json.id }}) и направить установленным порядком мотивированное мнение о целесообразности его внедрения.\n\nОтвет направить по ссылке: https://YOUR_N8N_DOMAIN/form/YOUR_ANSWER_FORM_ID",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        0
+      ],
+      "id": "2809d8ce-c06e-4fb7-bbc9-c629331e7943",
+      "name": "Разослать поручение",
+      "webhookId": "926e38f1-4215-4ff0-91bd-6cf8c39b1eac",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "formTitle": "Ответ о рассмотрении предложения",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Номер предложения",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Подразделение",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Энергетики"
+                  },
+                  {
+                    "option": "Инфраструктура"
+                  },
+                  {
+                    "option": "Связь"
+                  },
+                  {
+                    "option": "Моторовагонное депо"
+                  },
+                  {
+                    "option": "Путевая инфраструктура"
+                  },
+                  {
+                    "option": "Искусственные сооружения"
+                  },
+                  {
+                    "option": "Снабжение"
+                  },
+                  {
+                    "option": "Обслуживание зданий"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Заинтересованность",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Заинтересованы"
+                  },
+                  {
+                    "option": "Не заинтересованы"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Комментарий",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        32,
+        208
+      ],
+      "id": "cb63ed5a-9997-4228-a5dc-e6405d354c33",
+      "name": "Ответ подразделения (форма)",
+      "webhookId": "dee8bca2-55bc-48cb-8bb7-99c3eeb4fe79"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "Реестр предложений"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json[\"Номер предложения\"] }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        256,
+        208
+      ],
+      "id": "06ca0427-e2f1-444e-955b-87c34f90d64b",
+      "name": "Найти предложение по номеру"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "0e5c4734-fe6f-4c22-b498-2d2d438167b7",
+              "leftValue": "={{ ($json.fz_list || '').split(', ').includes($('Ответ подразделения (форма)').item.json['Подразделение']) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        480,
+        208
+      ],
+      "id": "0c94a922-f1b7-4a46-ad31-aa2992e4c136",
+      "name": "Подразделению направлялось?"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "Реестр предложений"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "answered": "={{ [...new Set([...($json.answered || '').split(', ').filter(Boolean), $('Ответ подразделения (форма)').item.json['Подразделение']])].join(', ') }}",
+            "comments": "={{ [$json.comments, $('Ответ подразделения (форма)').item.json['Комментарий'] ? $('Ответ подразделения (форма)').item.json['Подразделение'] + ': ' + $('Ответ подразделения (форма)').item.json['Комментарий'] : null].filter(Boolean).join('; ') }}",
+            "interested": "={{ [...new Set([...($json.interested || '').split(', ').filter(Boolean), ...($('Ответ подразделения (форма)').item.json['Заинтересованность'] === 'Заинтересованы' ? [$('Ответ подразделения (форма)').item.json['Подразделение']] : [])])].join(', ') }}",
+            "status": "={{ (($json.status || '').toLowerCase() === 'на рассмотрении' && $('Ответ подразделения (форма)').item.json['Заинтересованность'] === 'Заинтересованы') ? 'пилот' : $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Product",
+              "displayName": "Product",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "fz_list",
+              "displayName": "fz_list",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "deadline",
+              "displayName": "deadline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "answered",
+              "displayName": "answered",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "interested",
+              "displayName": "interested",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "comments",
+              "displayName": "comments",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        704,
+        208
+      ],
+      "id": "4c401406-ae7e-4f72-94ff-95dde4c322d3",
+      "name": "Записать ответ"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "=Предложение № {{ $json.id }} не направлялось на рассмотрение в {{ $('Ответ подразделения (форма)').item.json['Подразделение'] }}, в связи с чем прошу проверить номер предложения на наличие опечатки.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        688,
+        400
+      ],
+      "id": "110dbe29-d163-4ce4-89cd-48b63e30e907",
+      "name": "Сообщить об ошибке номера",
+      "webhookId": "8289698a-2be6-4ee9-925a-f70afa65e6a6",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        16,
+        608
+      ],
+      "id": "76263c38-c237-4af7-9340-bd1307d1d31c",
+      "name": "Каждый день в 10:00"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "Реестр предложений"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "deadline",
+              "keyValue": "={{ $now.plus({ days: 2 }).toFormat('yyyy-MM-dd') }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        608
+      ],
+      "id": "ec2c2d46-927d-4223-ba3c-01fa4c4dd757",
+      "name": "Срок через 2 дня"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "430143c9-0212-4a2b-93b6-e8946b54f479",
+              "name": "missing",
+              "value": "={{ $json.fz_list.split(', ').filter(fz => !($json.answered || '').split(', ').includes(fz)).join(', ') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        464,
+        608
+      ],
+      "id": "1eb821e8-39b0-4c3f-a666-41815dd1698e",
+      "name": "Кто не ответил"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "f0ac0902-a091-4a8c-a1a3-980b63fff207",
+              "leftValue": "={{ $json.missing }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        688,
+        608
+      ],
+      "id": "8b81bafa-b502-4e1c-b659-81bce94e21a9",
+      "name": "Есть неответившие?"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "=Обращаю ваше внимание, что на сегодняшний день следующие подразделения {{ $json.missing }} не ответили на телеграмму № {{ $json.id }}, срок ответа {{ DateTime.fromISO($json.deadline).toFormat('dd.MM.yyyy') }}.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        912,
+        592
+      ],
+      "id": "db9c5792-f0d2-4455-804f-b94ba1e1064b",
+      "name": "Напомнить подразделениям",
+      "webhookId": "83dbc76b-6429-4b88-a55d-a49bde1e8bac",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "Реестр предложений"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "deadline",
+              "keyValue": "={{ $now.minus({ days: 1 }).toFormat('yyyy-MM-dd') }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        784
+      ],
+      "id": "f049f8bf-9279-4db2-b351-e5c8f0594c17",
+      "name": "Срок истёк вчера"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6757c941-c9eb-411f-bcdf-b88e6334d472",
+              "leftValue": "={{ $json.interested }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        464,
+        784
+      ],
+      "id": "b154bd80-013e-4155-aebe-71d3a1e57743",
+      "name": "Нет заинтересованных?"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "Реестр предложений"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "отказ"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Product",
+              "displayName": "Product",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "fz_list",
+              "displayName": "fz_list",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "deadline",
+              "displayName": "deadline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "answered",
+              "displayName": "answered",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "interested",
+              "displayName": "interested",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "comments",
+              "displayName": "comments",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        688,
+        768
+      ],
+      "id": "d837b397-68bb-492a-9256-5bba00cea1ee",
+      "name": "Поставить статус «Отказ»"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "=Благодарим вас за обращение о рассмотрении проекта «{{ $('Нет заинтересованных?').item.json.Product }}», однако в настоящее время его применение на нашем полигоне нецелесообразно.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        912,
+        768
+      ],
+      "id": "fbb21737-5f47-4246-839a-3cf8ddadd636",
+      "name": "Письмо об отказе",
+      "webhookId": "3b0607b7-9150-4480-98ce-305e7be8689e",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "=По результатам рассмотрения вашего проекта «{{ $json.Product }}» заинтересованность в проведении пилотных испытаний была выражена следующими подразделениями: {{ $json.interested }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        912,
+        960
+      ],
+      "id": "8774b2cc-f0ef-4902-a4ed-7f19dbbb65cf",
+      "name": "Письмо о пилоте",
+      "webhookId": "b4d58e63-893f-4c6d-a596-55d70ae8e1f6",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        1232
+      ],
+      "id": "7a244668-32ac-411f-88ea-e820646997b0",
+      "name": "Каждый понедельник в 9:00"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "Реестр предложений"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        1232
+      ],
+      "id": "9b0776b6-e557-47c7-b3ac-3de6fc3bb213",
+      "name": "Все предложения"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Все строки реестра\nconst rows = $input.all().map(i => i.json);\n\n// Сегодня и дата месяц назад, в формате реестра (год-месяц-день)\nconst today = $now.toFormat('yyyy-MM-dd');\nconst monthAgo = $now.minus({ months: 1 }).toFormat('yyyy-MM-dd');\n\n// Вспомогательное: разрезать «Энергетики, Связь» на отдельные подразделения\nconst split = s => (s || '').split(', ').filter(Boolean);\nconst status = r => (r.status || '').toLowerCase();\n\n// Дата последнего изменения строки в формате год-месяц-день\nconst updated = r => String(r.updatedAt || r.createdAt || '').slice(0, 10);\n\n// 1. Ждут решения специалиста (после проверки ИИ): карточка ещё не отправлена\nconst awaiting = rows.filter(r =>\n  ['принято в работу', 'на проверке у специалиста', 'возвращено заявителю на доработку'].includes(status(r))\n);\nconst awaitingList = awaiting.map(r => `№ ${r.id} ${r.Company} — ${r.status}`);\n\n// 2. Сколько на рассмотрении у подразделений\nconst review = rows.filter(r => status(r) === 'на рассмотрении').length;\n\n// 3. Сколько в пилоте\nconst pilot = rows.filter(r => status(r) === 'пилот').length;\n\n// 4. Сколько отказов за последний месяц\nconst refused = rows.filter(r => status(r) === 'отказ' && r.deadline >= monthAgo).length;\n\n// 5. Сколько писем о доработке отправлено за последний месяц\nconst returned = rows.filter(r =>\n  status(r) === 'письмо о доработке направлено' && updated(r) >= monthAgo\n).length;\n\n// 6. Кто не ответил вовремя: срок уже прошёл (в пределах месяца), а ответили не все\nconst late = rows\n  .filter(r => r.deadline && r.deadline < today && r.deadline >= monthAgo)\n  .map(r => {\n    const missing = split(r.fz_list).filter(fz => !split(r.answered).includes(fz));\n    return missing.length ? `№ ${r.id} «${r.Product}»: ${missing.join(', ')}` : null;\n  })\n  .filter(Boolean);\n\nreturn [{ json: {\n  awaiting: awaiting.length,\n  awaiting_list: awaitingList.length ? awaitingList.join('\\n') : 'нет',\n  review,\n  pilot,\n  refused,\n  returned,\n  late: late.length ? late.join('\\n') : 'нет'\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        1232
+      ],
+      "id": "9063a046-d271-4b43-b243-eb164718da60",
+      "name": "Посчитать сводку"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "=Направляю сводные данные на сегодняшний день по проектам:\nЖдут решения специалиста: {{ $json.awaiting }}\n{{ $json.awaiting_list }}\nНа рассмотрении: {{ $json.review }}\nВ стадии пилота: {{ $json.pilot }}\nОтказы за последний месяц: {{ $json.refused }}\nВозвращено на доработку за последний месяц: {{ $json.returned }}\nНе ответили в срок: {{ $json.late }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        688,
+        1232
+      ],
+      "id": "3c034d92-2052-4e0d-ba40-e9cd81d546f2",
+      "name": "Отправить сводку",
+      "webhookId": "6a84117a-519c-4eff-a754-0a3b1dc71f1f",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Новое предложение (форма)": {
+      "main": [
+        [
+          {
+            "node": "Добавить в реестр",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Добавить в реестр": {
+      "main": [
+        [
+          {
+            "node": "Разослать поручение",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ответ подразделения (форма)": {
+      "main": [
+        [
+          {
+            "node": "Найти предложение по номеру",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Найти предложение по номеру": {
+      "main": [
+        [
+          {
+            "node": "Подразделению направлялось?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Подразделению направлялось?": {
+      "main": [
+        [
+          {
+            "node": "Записать ответ",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сообщить об ошибке номера",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Каждый день в 10:00": {
+      "main": [
+        [
+          {
+            "node": "Срок через 2 дня",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Срок истёк вчера",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Срок через 2 дня": {
+      "main": [
+        [
+          {
+            "node": "Кто не ответил",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Кто не ответил": {
+      "main": [
+        [
+          {
+            "node": "Есть неответившие?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Есть неответившие?": {
+      "main": [
+        [
+          {
+            "node": "Напомнить подразделениям",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Срок истёк вчера": {
+      "main": [
+        [
+          {
+            "node": "Нет заинтересованных?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Нет заинтересованных?": {
+      "main": [
+        [
+          {
+            "node": "Поставить статус «Отказ»",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Письмо о пилоте",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Поставить статус «Отказ»": {
+      "main": [
+        [
+          {
+            "node": "Письмо об отказе",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Каждый понедельник в 9:00": {
+      "main": [
+        [
+          {
+            "node": "Все предложения",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Все предложения": {
+      "main": [
+        [
+          {
+            "node": "Посчитать сводку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Посчитать сводку": {
+      "main": [
+        [
+          {
+            "node": "Отправить сводку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {},
+  "nodeGroups": [],
+  "tags": []
+}

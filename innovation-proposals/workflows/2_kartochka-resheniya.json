@@ -1,0 +1,707 @@
+{
+  "name": "Карточка решений",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Карточка решений",
+        "formDescription": "Решение по проверенному обращению. Черновик текста — в уведомлении Telegram.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Решение",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Направить подразделениям"
+                  },
+                  {
+                    "option": "Вернуть на доработку"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Подразделения",
+              "fieldType": "checkbox",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Энергетики"
+                  },
+                  {
+                    "option": "Инфраструктура"
+                  },
+                  {
+                    "option": "Связь"
+                  },
+                  {
+                    "option": "Моторовагонное депо"
+                  },
+                  {
+                    "option": "Путевая инфраструктура"
+                  },
+                  {
+                    "option": "Искусственные сооружения"
+                  },
+                  {
+                    "option": "Снабжение"
+                  },
+                  {
+                    "option": "Обслуживание зданий"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Срок ответа",
+              "fieldType": "date"
+            },
+            {
+              "fieldLabel": "Исправленный текст",
+              "fieldType": "textarea",
+              "placeholder": "Оставьте пустым, если черновик из уведомления подходит"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "id": "89125ff4-1378-4c90-aae4-be3bf3d09b0e",
+      "name": "Карточка решений",
+      "webhookId": "3c0f8f8e-ac49-4682-8015-ae6c47b7a8a6"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "Реестр предложений"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json.formQueryParameters.id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "b6943fa9-ab16-47e3-94a6-e7b613ccf4d3",
+      "name": "Найти обращение в реестре",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Проверяем «Карточку решения» и готовим всё для следующего шага\nconst form = $('Карточка решений').first().json;\nconst row = $input.first().json || {};\n\n// Адреса форм\nconst CARD_URL = 'https://YOUR_N8N_DOMAIN/form/YOUR_DECISION_CARD_FORM_ID';\nconst ANSWER_URL = 'https://YOUR_N8N_DOMAIN/form/YOUR_ANSWER_FORM_ID';\n\n// Тестовый режим: все письма уходят на тестовый адрес, а не компании.\n// Для реальной работы поставить false.\nconst TEST_MODE = true;\nconst TEST_EMAIL = 'test@example.com';\n\n// Данные из карточки\nconst id = String(form.formQueryParameters?.id || '').trim();\nconst decision = form['Решение'] || '';\nlet divisions = form['Подразделения'] || [];\nif (!Array.isArray(divisions)) {\n  divisions = String(divisions).split(',').map(s => s.trim()).filter(Boolean);\n}\nconst deadline = String(form['Срок ответа'] || '').trim();\nconst customText = String(form['Исправленный текст'] || '').trim();\nconst cardLink = `${CARD_URL}?id=${id}`;\nconst today = $now.toFormat('yyyy-MM-dd');\nconst todayText = $now.toFormat('dd.MM.yyyy');\n\nconst errors = [];\n\n// 1. Обращение найдено?\nif (!id) {\n  errors.push('в ссылке нет номера обращения');\n} else if (!row.id) {\n  errors.push(`обращение № ${id} не найдено в реестре`);\n}\n\n// 2. Обращение ещё ждёт решения? (защита от повторной отправки)\nconst waiting = ['принято в работу', 'на проверке у специалиста', 'возвращено заявителю на доработку'];\nif (row.id && !waiting.includes(row.status)) {\n  errors.push(`решение по обращению уже принято ранее (текущий статус: «${row.status}»)`);\n}\n\n// 3. Карточка заполнена полностью?\nif (decision === 'Направить подразделениям') {\n  if (divisions.length === 0) errors.push('не выбрано ни одного подразделения');\n  if (!deadline) errors.push('не указан срок ответа');\n  else if (deadline < today) errors.push('срок ответа уже прошёл');\n} else if (decision === 'Вернуть на доработку') {\n  if (!row.contact_email || row.contact_email === 'не указано') {\n    errors.push('у обращения нет e-mail исполнителя — укажите его в реестре вручную');\n  }\n  if (!customText && !row.draft_letter) {\n    errors.push('нет текста письма: черновик пуст, а исправленный текст не заполнен');\n  }\n} else {\n  errors.push('не выбрано решение');\n}\n\n// Есть ошибки → ничего не записываем, сообщаем специалисту\nif (errors.length > 0) {\n  return [{\n    json: {\n      route: 'ошибка',\n      id: id,\n      message: `⚠️ Карточка по обращению № ${id || '?'} не принята:\\n— ${errors.join(';\\n— ')}.\\n\\nЗаполните заново: ${cardLink}`\n    }\n  }];\n}\n\n// Предыдущие комментарии сохраняем, новый добавляем в конец\nconst addComment = (text) => (row.comments ? row.comments + '; ' : '') + text;\n\n// Путь «Направить подразделениям»\nif (decision === 'Направить подразделениям') {\n  const deadlineText = DateTime.fromISO(deadline).toFormat('dd.MM.yyyy');\n  let text = customText || row.draft_assignment || '';\n  text = text.replace(/\\[срок\\]/g, deadlineText);\n\n  return [{\n    json: {\n      route: 'направить',\n      id: row.id,\n      fz_list: divisions.join(', '),\n      deadline: deadline,\n      new_status: 'на рассмотрении',\n      comments: addComment(`Направлено подразделениям ${todayText}`),\n      message:\n        `${divisions.join(', ')}\\n\\n${text}\\n\\n` +\n        `Ответ направить по ссылке: ${ANSWER_URL} (предложение № ${row.id})`\n    }\n  }];\n}\n\n// Путь «Вернуть на доработку»: письмо компании по почте\nconst letter = customText || row.draft_letter;\nconst realEmail = row.contact_email;\nconst emailTo = TEST_MODE ? TEST_EMAIL : realEmail;\nconst testNote = TEST_MODE\n  ? `[ТЕСТОВЫЙ РЕЖИМ: в реальной работе письмо ушло бы на ${realEmail}]\\n\\n`\n  : '';\n\nreturn [{\n  json: {\n    route: 'вернуть',\n    id: row.id,\n    new_status: 'письмо о доработке направлено',\n    comments: addComment(`Письмо о доработке отправлено ${todayText} на ${realEmail}`),\n    email_to: emailTo,\n    email_subject: `Запрос дополнительных сведений по обращению ${row.Company}`,\n    email_body: testNote + letter,\n    message:\n      `✉️ Письмо о доработке по обращению № ${row.id} (${row.Company}) отправлено на ${emailTo}` +\n      (TEST_MODE ? `\\n(тестовый режим; адрес компании: ${realEmail})` : '')\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "d875535f-1b83-40cb-ad90-e4a8810949a5",
+      "name": "Проверить карточку"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "ошибка",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "9e663778-028a-43e5-b4b5-c7ef659ae769"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Ошибка"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "6e2d205e-3c4b-4502-a10c-bc77a94e4215",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "направить",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Направить"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "5ced22fc-5877-4401-ac35-534e9ddee9aa",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "вернуть",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Вернуть"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        -16
+      ],
+      "id": "6858bb44-4ff6-4ade-a46b-9d788ebfdbba",
+      "name": "Развилка по решению"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "Реестр предложений"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $('Проверить карточку').item.json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $('Проверить карточку').item.json.new_status }}",
+            "comments": "={{ $('Проверить карточку').item.json.comments }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Product",
+              "displayName": "Product",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "fz_list",
+              "displayName": "fz_list",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "answered",
+              "displayName": "answered",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "interested",
+              "displayName": "interested",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "comments",
+              "displayName": "comments",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "contact_email",
+              "displayName": "contact_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "deadline",
+              "displayName": "deadline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "draft_assignment",
+              "displayName": "draft_assignment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "draft_letter",
+              "displayName": "draft_letter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        240
+      ],
+      "id": "ba7db24a-4850-4af1-8d34-9e6d3993a766",
+      "name": "Отметить письмо в реестре"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "={{ $('Проверить карточку').item.json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        240
+      ],
+      "id": "7911bea4-43e9-44ac-bf8c-4553d403ad25",
+      "name": "Подтвердить отправку письма",
+      "webhookId": "415dc6a3-8eed-4338-a586-2bb3d4da0cd3",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        -224
+      ],
+      "id": "d9da0fd6-d85f-4197-aef4-1a2b16a6c614",
+      "name": "Сообщить об ошибке карточки",
+      "webhookId": "1bcd87f4-2edc-49fc-82db-00cff80a118a",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "Реестр предложений"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $('Проверить карточку').item.json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fz_list": "={{ $('Проверить карточку').item.json.fz_list }}",
+            "deadline": "={{ $('Проверить карточку').item.json.deadline }}",
+            "status": "={{ $('Проверить карточку').item.json.new_status }}",
+            "comments": "={{ $('Проверить карточку').item.json.comments }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Product",
+              "displayName": "Product",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "fz_list",
+              "displayName": "fz_list",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "answered",
+              "displayName": "answered",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "interested",
+              "displayName": "interested",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "comments",
+              "displayName": "comments",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "contact_email",
+              "displayName": "contact_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "deadline",
+              "displayName": "deadline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "draft_assignment",
+              "displayName": "draft_assignment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "draft_letter",
+              "displayName": "draft_letter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "985e7519-1d3c-426a-b108-8d4aa8a41593",
+      "name": "Записать подразделения и срок"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "={{ $('Проверить карточку').item.json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "3d3cdc43-0e23-4d55-87a9-86391791f1af",
+      "name": "Разослать поручение",
+      "webhookId": "83f72d43-7f04-42e9-8e82-77a8d3905230",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email_to }}",
+        "subject": "={{ $json.email_subject }}",
+        "emailType": "text",
+        "message": "={{ $json.email_body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        240
+      ],
+      "id": "bac0219f-c680-4597-86d7-d91ec9eb0b61",
+      "name": "Отправить письмо компании",
+      "webhookId": "079eb09d-0049-4db0-896b-63351d974fea",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Карточка решений": {
+      "main": [
+        [
+          {
+            "node": "Найти обращение в реестре",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Найти обращение в реестре": {
+      "main": [
+        [
+          {
+            "node": "Проверить карточку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверить карточку": {
+      "main": [
+        [
+          {
+            "node": "Развилка по решению",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Развилка по решению": {
+      "main": [
+        [
+          {
+            "node": "Сообщить об ошибке карточки",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Разослать поручение",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Отправить письмо компании",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Отметить письмо в реестре": {
+      "main": [
+        [
+          {
+            "node": "Подтвердить отправку письма",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Отправить письмо компании": {
+      "main": [
+        [
+          {
+            "node": "Отметить письмо в реестре",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Разослать поручение": {
+      "main": [
+        [
+          {
+            "node": "Записать подразделения и срок",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {},
+  "nodeGroups": [],
+  "tags": []
+}
