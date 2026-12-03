@@ -6,7 +6,11 @@
 
 ## Демонстрация (2 минуты)
 
-ВИДЕО_СЮДА
+
+
+https://github.com/user-attachments/assets/997c2ddb-6d9b-405c-b4e6-85415e6c01ea
+
+
 
 ## Проблема
 
