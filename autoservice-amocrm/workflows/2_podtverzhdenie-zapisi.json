@@ -1,0 +1,387 @@
+{
+  "name": "Подтверждение записи из amoCRM",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "amo-zapisan",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "8a76e0db-a9bc-4d91-954e-6aa875fa061e",
+      "name": "Сделка сменила этап"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Проверить сделку\n// amoCRM присылает данные плоскими ключами вида leads[update][0][custom_fields][4][values][0]\n\nconst body = $input.first().json.body || {};\n\nconst STATUS_ZAPISAN = '90521602';   // этап «Записан»\nconst PIPELINE = '11566754';         // наша воронка\nconst F_CAR = '2396041';             // Авто\nconst F_PROBLEM = '2396045';         // Проблема\nconst F_DATE = '2396049';            // Дата и время записи\nconst F_TG = '2396051';              // Telegram ID\nconst F_NOTIFIED = '2396053';        // Клиент уведомлён\n\nconst skip = (why) => [{ json: { route: 'пропустить', why } }];\n\n// 1. Какое событие пришло: изменение, смена этапа или новая сделка\nconst kind = ['update', 'status', 'add'].find(k => body[`leads[${k}][0][id]`] !== undefined);\nif (!kind) return skip('не событие сделки');\n\nconst p = `leads[${kind}][0]`;\nconst get = (k) => body[`${p}[${k}]`];\n\nconst lead_id = String(get('id'));\nconst lead_name = get('name') || 'Сделка';\nconst lead_url = `https://YOUR_SUBDOMAIN.amocrm.ru/leads/detail/${lead_id}`;\nconst status_id = String(get('status_id') || '');\nconst old_status_id = String(get('old_status_id') || '');\nconst pipeline_id = String(get('pipeline_id') || '');\nconst stageChanged = old_status_id !== '' && old_status_id !== status_id;\n\n// 2. Доп. поля сделки: номер поля → значение\nconst fields = {};\nfor (let i = 0; body[`${p}[custom_fields][${i}][id]`] !== undefined; i++) {\n  const id = String(body[`${p}[custom_fields][${i}][id]`]);\n  fields[id] =\n    body[`${p}[custom_fields][${i}][values][0][value]`] ??\n    body[`${p}[custom_fields][${i}][values][0]`];\n}\n\n// 3. Проверки\nif (status_id !== STATUS_ZAPISAN || pipeline_id !== PIPELINE) {\n  return skip('сделка не на этапе «Записан»');\n}\n\nconst notified = ['1', 'true', 1, true].includes(fields[F_NOTIFIED]);\nif (notified) return skip('клиент уже уведомлён');\n\nconst problems = [];\n\nconst ts = Number(fields[F_DATE]);\nlet when = null;\nif (!ts) {\n  problems.push('не заполнено поле «Дата и время записи»');\n} else {\n  when = DateTime.fromSeconds(ts).setZone('Europe/Moscow').setLocale('ru');\n  if (when < $now) {\n    problems.push(`дата записи в прошлом: ${when.toFormat('dd.MM.yyyy HH:mm')}`);\n  }\n}\n\nconst chat_id = fields[F_TG] ? String(fields[F_TG]) : '';\nif (!chat_id) {\n  problems.push('нет Telegram ID — клиент пришёл не через бота, подтвердите запись звонком');\n}\n\n// 4. Есть проблема — пишем консультанту, но только при реальной смене этапа (не спамим при каждой правке)\nif (problems.length > 0) {\n  if (!stageChanged) return skip('проблема, но этап не менялся');\n  return [{\n    json: {\n      route: 'консультанту',\n      lead_id,\n      consultant_text:\n        `⚠️ Подтверждение клиенту НЕ отправлено\\n\\n` +\n        `Сделка: ${lead_name}\\n${lead_url}\\n\\n` +\n        `Причина:\\n— ${problems.join('\\n— ')}\\n\\n` +\n        `Исправьте поле в сделке — подтверждение уйдёт клиенту автоматически.`,\n    },\n  }];\n}\n\n// 5. Всё в порядке — отправляем\nreturn [{\n  json: {\n    route: 'отправить',\n    lead_id,\n    lead_url,\n    chat_id,\n    car: fields[F_CAR] || '',\n    date_text: when.toFormat('cccc, d MMMM'),   // суббота, 12 декабря\n    time_text: when.toFormat('HH:mm'),          // 10:00\n  },\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "d5b21dc4-0e3b-4bc0-89da-392f442ff17c",
+      "name": "Проверить сделку"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "отправить",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "27372726-8669-47c1-9805-29b04e12a125"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "отправить"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "3c59506c-2d9f-4037-b43f-179d19868bd3",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "консультанту",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "консультанту"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "f359ba36-5945-4ec8-b71e-b988544613b2",
+      "name": "Что делаем?"
+    },
+    {
+      "parameters": {
+        "url": "=https://YOUR_SUBDOMAIN.amocrm.ru/api/v4/contacts/{{ $json._embedded.contacts[0].id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        -96
+      ],
+      "id": "78cde1db-5393-48c3-ac0a-e94ede8c9ab0",
+      "name": "Получить имя клиента",
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "amoCRM — Автосервис Демо"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://YOUR_SUBDOMAIN.amocrm.ru/api/v4/leads/{{ $json.lead_id }}?with=contacts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        -96
+      ],
+      "id": "77517477-d349-43b6-b74a-1e66fb45210f",
+      "name": "Найти контакт сделки",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "amoCRM — Автосервис Демо"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Справка автосервиса",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Лист1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1120,
+        -96
+      ],
+      "id": "3590bcf5-e37c-41d8-8dcd-295008a56126",
+      "name": "Прочитать справку",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Собрать подтверждение\n// Текст для клиента: имя из контакта, дата из сделки, адрес и телефон из справки\n\nconst lead = $('Проверить сделку').first().json;\nconst contact = $('Получить имя клиента').first().json;\nconst rows = $input.all().map(i => i.json);\n\n// Ищем строку справки по теме\nconst info = (topic) => {\n  const row = rows.find(r =>\n    String(r['Тема'] || '').trim().toLowerCase() === topic.toLowerCase()\n  );\n  return row ? String(row['Информация']).trim() : '';\n};\n\nconst address = info('Адрес');\nconst servicePhone = info('Телефон');\nconst name = String(contact.first_name || contact.name || '').trim();\n\nconst lines = [];\nlines.push(name ? `${name}, запись подтверждена ✅` : 'Запись подтверждена ✅');\nlines.push('');\nlines.push(`Заявка № ${lead.lead_id}`);\nlines.push(`Когда: ${lead.date_text}, ${lead.time_text}`);\nif (lead.car) lines.push(`Автомобиль: ${lead.car}`);\nif (address) lines.push(`Адрес: ${address}`);\nlines.push('');\nlines.push(servicePhone\n  ? `Если планы изменятся, позвоните нам: ${servicePhone}.`\n  : 'Если планы изменятся, напишите нам сюда.');\n\nreturn [{\n  json: {\n    chat_id: lead.chat_id,\n    lead_id: lead.lead_id,\n    client_text: lines.join('\\n'),\n  },\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        -96
+      ],
+      "id": "8cb5c739-6e2d-4892-a6e0-8bac483b67fa",
+      "name": "Собрать подтверждение"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.client_text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1568,
+        -96
+      ],
+      "id": "6a940338-e549-432a-8c87-04e9f4278805",
+      "name": "Подтверждение клиенту",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "telegramApi": {
+          "name": "Бот автосервиса"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://YOUR_SUBDOMAIN.amocrm.ru/api/v4/leads/{{ $('Собрать подтверждение').item.json.lead_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"custom_fields_values\":[{\"field_id\":2396053,\"values\":[{\"value\":true}]}]}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1792,
+        -96
+      ],
+      "id": "765c90f7-4610-4e07-ac34-43192847564b",
+      "name": "Отметить: клиент уведомлён",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "amoCRM — Автосервис Демо"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "={{ $json.consultant_text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        96
+      ],
+      "id": "996ed9f6-63b7-4f72-b588-cf7a71748955",
+      "name": "Проблема с записью: консультанту",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "telegramApi": {
+          "name": "Dima n8n бот"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Сделка сменила этап": {
+      "main": [
+        [
+          {
+            "node": "Проверить сделку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверить сделку": {
+      "main": [
+        [
+          {
+            "node": "Что делаем?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Что делаем?": {
+      "main": [
+        [
+          {
+            "node": "Найти контакт сделки",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Проблема с записью: консультанту",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Найти контакт сделки": {
+      "main": [
+        [
+          {
+            "node": "Получить имя клиента",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Получить имя клиента": {
+      "main": [
+        [
+          {
+            "node": "Прочитать справку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Прочитать справку": {
+      "main": [
+        [
+          {
+            "node": "Собрать подтверждение",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Собрать подтверждение": {
+      "main": [
+        [
+          {
+            "node": "Подтверждение клиенту",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Подтверждение клиенту": {
+      "main": [
+        [
+          {
+            "node": "Отметить: клиент уведомлён",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {},
+  "nodeGroups": [],
+  "tags": []
+}
