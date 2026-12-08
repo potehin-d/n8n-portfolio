@@ -1,0 +1,268 @@
+{
+  "name": "Загрузка Правил в базу знаний",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "// 1. Достаём загруженный файл из формы\nconst item = $input.first();\nconst binaryKey = Object.keys(item.binary || {})[0];\nif (!binaryKey) {\n  throw new Error('Файл не загружен');\n}\nconst buffer = await this.helpers.getBinaryDataBuffer(0, binaryKey);\n\n// 2. Читаем JSON: список пунктов Правил\nlet rows;\ntry {\n  rows = JSON.parse(buffer.toString('utf8'));\n} catch (e) {\n  throw new Error('Файл не является корректным JSON');\n}\nif (!Array.isArray(rows) || rows.length === 0) {\n  throw new Error('В файле нет пунктов');\n}\n\n// 3. Проверяем, что у каждого пункта есть номер и текст\nconst broken = rows.filter(r => !r.clause || !r.content);\nif (broken.length > 0) {\n  throw new Error(`У ${broken.length} пунктов нет номера или текста`);\n}\n\n// 4. Удаляем старую коллекцию в Qdrant, чтобы не смешать редакции\n//    (если коллекции ещё нет — это не ошибка)\ntry {\n  await this.helpers.httpRequest({\n    method: 'DELETE',\n    url: 'http://qdrant:6333/collections/rules_352',\n  });\n} catch (e) {\n  // коллекции не было — продолжаем\n}\n\n// 5. Отдаём каждый пункт отдельной строкой\nreturn rows.map(r => ({\n  json: {\n    content: r.content,          // текст для смыслового отпечатка (с главой и номером)\n    chunk_id: r.chunk_id,\n    clause: r.clause,\n    chapter: r.chapter,\n    chapter_title: r.chapter_title,\n    edition: r.edition,\n    amended: r.amended || '',\n    total_in_file: rows.length   // сколько пунктов в файле — для проверки в конце\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "1947bb38-3d08-4269-b0b3-3f7caab2fd69",
+      "name": "Прочитать файл и очистить базу"
+    },
+    {
+      "parameters": {
+        "formTitle": "Загрузка Правил в базу знаний",
+        "formDescription": "Загрузите файл rules_chunks.json. Старая редакция в базе будет заменена.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Файл с пунктами Правил",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".json",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "id": "2d068a5e-d426-423e-a72c-5dfda84dfbc1",
+      "name": "Загрузка Правил (форма)"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "rules_352",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "d2ece08c-9f2c-4169-a06f-1ba55b42fd87",
+      "name": "Записать в базу знаний",
+      "credentials": {
+        "qdrantApi": {
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "bge-m3:latest"
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        448,
+        240
+      ],
+      "id": "8f2ca4f7-0fde-4c93-96d9-154a4d8d50e6",
+      "name": "Смысловые отпечатки (bge-m3)",
+      "credentials": {
+        "ollamaApi": {
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.content }}",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "clause",
+                "value": "={{ $json.clause }}"
+              },
+              {
+                "name": "chapter",
+                "value": "={{ $json.chapter }}"
+              },
+              {
+                "name": "chapter_title",
+                "value": "={{ $json.chapter_title }}"
+              },
+              {
+                "name": "edition",
+                "value": "={{ $json.edition }}"
+              },
+              {
+                "name": "amended",
+                "value": "={{ $json.amended }}"
+              },
+              {
+                "name": "chunk_id",
+                "value": "={{ $json.chunk_id }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        576,
+        208
+      ],
+      "id": "b990f324-7666-4c61-a486-cb15e4787415",
+      "name": "Подготовить пункт"
+    },
+    {
+      "parameters": {
+        "chunkSize": 4000,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        672,
+        416
+      ],
+      "id": "f168753c-ac30-4880-84d2-9b58423b4e40",
+      "name": "Не резать пункт"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Сколько пунктов было в загруженном файле\nconst expected = $('Прочитать файл и очистить базу').first().json.total_in_file;\n\n// 1. Сколько точек реально лежит в коллекции Qdrant\nconst info = await this.helpers.httpRequest({\n  method: 'GET',\n  url: 'http://qdrant:6333/collections/rules_352',\n  json: true,\n});\nconst count = info.result.points_count;\n\n// 2. Контрольный вопрос: превращаем его в смысловой отпечаток через Ollama\nconst question = 'можно ли везти кошку в поезде';\nconst emb = await this.helpers.httpRequest({\n  method: 'POST',\n  url: 'http://ollama:11434/api/embed',\n  body: { model: 'bge-m3', input: question },\n  json: true,\n});\nconst vector = emb.embeddings[0];\n\n// 3. Ищем в Qdrant 3 ближайших по смыслу пункта\nconst found = await this.helpers.httpRequest({\n  method: 'POST',\n  url: 'http://qdrant:6333/collections/rules_352/points/query',\n  body: { query: vector, limit: 3, with_payload: true },\n  json: true,\n});\nconst points = found.result.points || [];\nconst top = points.map(p => {\n  const m = p.payload.metadata || {};\n  return `п. ${m.clause} (глава ${m.chapter}), сходство ${p.score.toFixed(2)}`;\n});\n\n// 4. Итог проверки\nconst countOk = count === expected;\nconst searchOk = points[0]?.payload?.metadata?.chapter === 'XIV';\nconst allOk = countOk && searchOk;\n\nconst message =\n  (allOk ? '✅ Правила загружены в базу знаний' : '⚠️ Загрузка Правил требует проверки') + '\\n\\n' +\n  `Редакция: ${$('Прочитать файл и очистить базу').first().json.edition}\\n` +\n  `Загружено: ${count} из ${expected}${countOk ? '' : ' — НЕ СОВПАДАЕТ'}\\n\\n` +\n  `Контрольный поиск «${question}»:\\n` +\n  top.map((t, i) => `${i + 1}. ${t}`).join('\\n') +\n  (searchOk ? '\\n✔ первым найден пункт про животных' : '\\n✖ первым найден пункт не из главы XIV');\n\nreturn [{ json: { all_ok: allOk, count, expected, top, message } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        0
+      ],
+      "id": "10acd839-b128-4117-bfda-8643f1b945f7",
+      "name": "Проверить загрузку"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        0
+      ],
+      "id": "24760811-750c-4dba-96eb-076d71d34841",
+      "name": "Сообщить итог загрузки",
+      "credentials": {
+        "telegramApi": {
+          "name": "Dima n8n бот"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Загрузка Правил (форма)": {
+      "main": [
+        [
+          {
+            "node": "Прочитать файл и очистить базу",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Прочитать файл и очистить базу": {
+      "main": [
+        [
+          {
+            "node": "Записать в базу знаний",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Смысловые отпечатки (bge-m3)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Записать в базу знаний",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Подготовить пункт": {
+      "ai_document": [
+        [
+          {
+            "node": "Записать в базу знаний",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Не резать пункт": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Подготовить пункт",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Записать в базу знаний": {
+      "main": [
+        [
+          {
+            "node": "Проверить загрузку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверить загрузку": {
+      "main": [
+        [
+          {
+            "node": "Сообщить итог загрузки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {},
+  "nodeGroups": [],
+  "tags": []
+}
